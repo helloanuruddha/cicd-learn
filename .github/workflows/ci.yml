@@ -58,3 +58,42 @@ jobs:
       #    and puts a red ✗ on the PR.
       - name: Run tests
         run: uv run pytest -v
+
+      # ---------- Docker (Phase 3) ----------
+      # GitHub's Ubuntu runners have Docker preinstalled, so we can build images here
+      # even without Docker on our own machine.
+
+      # 7. Build the image from the Dockerfile in the repo root (".").
+      #    -t gives the image a name:tag. We tag it with the commit SHA, the same
+      #    idea we'll use later when pushing to Artifact Registry.
+      - name: Build Docker image
+        run: docker build -t cicd-learn:${{ github.sha }} .
+
+      # 8. Start the container in the background (-d), map port 8080 on the runner
+      #    to 8080 in the container (-p), and set APP_VERSION like Cloud Run will.
+      - name: Start container
+        run: |
+          docker run -d --name app -p 8080:8080 \
+            -e APP_VERSION=${{ github.sha }} \
+            cicd-learn:${{ github.sha }}
+
+      # 9. Smoke test: does the IMAGE actually work? (pytest tested the code; this tests
+      #    the packaging: dependencies, CMD, port, non-root user...)
+      #    curl -f makes curl fail on HTTP errors; we retry for up to 30s while it starts.
+      - name: Smoke test container
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8080/health; then echo; break; fi
+            echo "waiting for app... ($i)"; sleep 1
+          done
+          curl -fsS http://localhost:8080/health
+          echo
+          # "/" must report the version we passed in, which proves the env var reached the app.
+          curl -fsS http://localhost:8080/ | tee /dev/stderr | grep -q "${{ github.sha }}"
+          docker image ls cicd-learn
+
+      # 10. If anything above failed, print the container's logs to help debugging.
+      #     if: failure() runs this step ONLY when an earlier step failed.
+      - name: Container logs (on failure)
+        if: failure()
+        run: docker logs app || true

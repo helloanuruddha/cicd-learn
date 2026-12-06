@@ -24,7 +24,7 @@ uv run ruff format .                     # format
 
 - [x] Phase 1: App, tests and lint
 - [x] Phase 2: CI workflow (lint + test on PRs, branch protection)
-- [ ] Phase 3: Dockerfile (built in CI)
+- [x] Phase 3: Dockerfile (built in CI)
 - [ ] Phase 4: GCP setup (Artifact Registry, Workload Identity Federation)
 - [ ] Phase 5: CD workflow (deploy to Cloud Run on push to `main`)
 - [ ] Phase 6: Extras (staging/prod environments, approvals, rollback)
