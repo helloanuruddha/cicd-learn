@@ -47,7 +47,7 @@ What was actually created (done by hand in the Console):
 | GitHub variables | `GCP_PROJECT_ID`, `GCP_REGION`, `GCP_WIF_PROVIDER`, `GCP_DEPLOY_SA`, `GCP_RUNTIME_SA`, `GCP_AR_REPO` |
 | Budget alert | set in Billing |
 
-## Phase 5: CD, deploying to Cloud Run
+## Phase 5: CD, deploying to Cloud Run ✅
 
 - `.github/workflows/deploy.yml` runs on every push to `main`:
   1. log in to Google Cloud through Workload Identity Federation
