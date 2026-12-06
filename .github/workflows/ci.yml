@@ -7,8 +7,8 @@ name: CI
 # WHEN does this run?
 on:
   pull_request:          # every PR (any target branch): check the change before it merges
-  push:
-    branches: [main]     # after a merge to main: confirm main is still healthy
+  workflow_call:         # lets another workflow run this one as a step (deploy.yml does,
+                         # so pushes to main are tested there before deploying)
   workflow_dispatch:     # adds a "Run workflow" button in the Actions tab (manual runs)
 
 # Give the workflow's GITHUB_TOKEN only read access to the repo (least privilege).

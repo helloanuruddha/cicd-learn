@@ -23,7 +23,7 @@ Goal: learn a full CI/CD pipeline end to end:
 - `.dockerignore`; check locally with `docker build` and `docker run`.
 - Add a `docker build` step to CI.
 
-## Phase 4: Google Cloud setup (once)
+## Phase 4: Google Cloud setup (once) ✅
 
 - Create a project, link billing, and enable the Cloud Run, Artifact Registry, IAM Credentials
   and Cloud Build APIs.
@@ -34,6 +34,18 @@ Goal: learn a full CI/CD pipeline end to end:
   key. Limit it to this repo.
 - Save the project ID, region and so on as GitHub repository variables.
 - Optional: put the setup in `infra/setup.sh`, later move it to Terraform.
+
+What was actually created (done by hand in the Console):
+
+| Resource | Name |
+|---|---|
+| Region | `asia-south1` |
+| Artifact Registry repo | `cicd-learn` (Docker) |
+| Deployer SA (used by GitHub Actions) | `id-github-deployer@…`: Run Admin (project), AR Writer (repo only), Service Account User (on runtime SA only) |
+| Runtime SA (the app runs as this) | `cicd-learn-run@…`: no roles |
+| WIF pool / provider | `github` / `cicd-learn-repo`, condition `assertion.repository=='helloanuruddha/cicd-learn'` |
+| GitHub variables | `GCP_PROJECT_ID`, `GCP_REGION`, `GCP_WIF_PROVIDER`, `GCP_DEPLOY_SA`, `GCP_RUNTIME_SA`, `GCP_AR_REPO` |
+| Budget alert | set in Billing |
 
 ## Phase 5: CD, deploying to Cloud Run
 
