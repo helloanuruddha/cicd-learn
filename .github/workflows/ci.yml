@@ -1,0 +1,59 @@
+# CI = Continuous Integration: every change is automatically linted and tested
+# before it can reach `main`. GitHub runs this file because it lives in
+# .github/workflows/.
+
+name: CI
+
+# WHEN does this run?
+on:
+  pull_request:          # every PR (any target branch): check the change before it merges
+  push:
+    branches: [main]     # after a merge to main: confirm main is still healthy
+  workflow_dispatch:     # adds a "Run workflow" button in the Actions tab (manual runs)
+
+# Give the workflow's GITHUB_TOKEN only read access to the repo (least privilege).
+permissions:
+  contents: read
+
+# If you push again to the same PR, cancel the older, now-outdated run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-and-test:
+    name: Lint & test
+    runs-on: ubuntu-latest   # a fresh Linux VM from GitHub, thrown away after the job
+    timeout-minutes: 10      # fail fast instead of hanging for the default 6 hours
+
+    steps:
+      # 1. The VM starts empty, so download (check out) the repo's code.
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      # 2. Install uv. It reads .python-version and installs Python 3.14 for us.
+      #    enable-cache stores downloaded packages between runs (keyed on uv.lock),
+      #    so later runs are faster.
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+
+      # 3. Create .venv from uv.lock. --locked makes the job FAIL if uv.lock is out
+      #    of date with pyproject.toml, so CI tests exactly what is committed.
+      - name: Install dependencies
+        run: uv sync --locked
+
+      # 4. Lint: catches bugs and style problems (unused imports, bad patterns...).
+      - name: Lint (ruff check)
+        run: uv run ruff check .
+
+      # 5. Formatting: --check only reports; it never changes files in CI.
+      #    Fix locally with `uv run ruff format .`
+      - name: Format check (ruff format)
+        run: uv run ruff format --check .
+
+      # 6. Run the tests. Any failure gives a non-zero exit code, which fails the job
+      #    and puts a red ✗ on the PR.
+      - name: Run tests
+        run: uv run pytest -v
