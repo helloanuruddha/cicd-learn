@@ -23,4 +23,4 @@ def health() -> dict[str, str]:
 @app.get("/add")
 def add(a: int, b: int) -> dict[str, int]:
     """Trivial business logic so we have something meaningful to unit-test."""
-    return {"result": a - b}
+    return {"result": a + b}
