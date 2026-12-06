@@ -16,7 +16,7 @@ Goal: learn a full CI/CD pipeline end to end:
 - Branch protection on `main`: a PR can only merge when CI passes.
 - Exercise: open a PR with a deliberately failing test and watch CI block it.
 
-## Phase 3: Docker
+## Phase 3: Docker ✅
 
 - Multi-stage `Dockerfile`: the first stage installs dependencies with uv, the second runs on
   `python:3.14-slim` as a non-root user and listens on `$PORT` (the port Cloud Run provides).

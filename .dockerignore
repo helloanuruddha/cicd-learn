@@ -1,0 +1,11 @@
+# Files Docker should NOT send to the build ("build context").
+# Smaller context = faster builds, and no local junk or secrets end up in the image.
+.git
+.github
+.venv
+**/__pycache__
+.pytest_cache
+.ruff_cache
+tests
+.env
+*.md
