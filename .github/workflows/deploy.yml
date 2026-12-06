@@ -1,0 +1,116 @@
+# CD = Continuous Deployment: every commit that lands on `main` (and passes CI)
+# is automatically built, pushed to Artifact Registry and deployed to Cloud Run.
+
+name: Deploy
+
+on:
+  push:
+    branches: [main]     # a merged PR = a push to main = a deploy
+  workflow_dispatch:     # "Run workflow" button: redeploy main by hand
+
+# Never run two deploys at the same time. A newer deploy waits for the running one
+# to finish (cancel-in-progress: false), so a deploy is never cut off halfway.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+# Values set in Phase 4 (GitHub repo → Settings → Secrets and variables → Variables).
+env:
+  PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+  REGION: ${{ vars.GCP_REGION }}
+  SERVICE: cicd-learn
+  # Full image name in Artifact Registry, tagged with the exact commit being deployed:
+  #   asia-south1-docker.pkg.dev/<project>/cicd-learn/app:<sha>
+  IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GCP_AR_REPO }}/app:${{ github.sha }}
+
+jobs:
+  # 1. Run the whole CI workflow (lint, tests, docker smoke test) on this commit.
+  #    Reusing ci.yml means "what CI checks" is defined in one place only.
+  ci:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  # 2. Deploy, but only if CI passed (needs: ci).
+  deploy:
+    name: Deploy to Cloud Run
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # A GitHub "environment": shows deployments on the repo page with the live URL,
+    # and in Phase 7 lets us add rules like "require approval before production".
+    environment:
+      name: production
+      url: ${{ steps.url.outputs.url }}
+
+    permissions:
+      contents: read     # check out the code
+      id-token: write    # allow this job to ask GitHub for an OIDC token (needed for WIF)
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      # 3. Log in to Google Cloud WITHOUT a key file (Workload Identity Federation):
+      #    GitHub OIDC token → Google STS checks the provider + repo condition →
+      #    short-lived token for the deployer service account.
+      - name: Authenticate to Google Cloud (WIF)
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+
+      # 4. Install the gcloud CLI; it picks up the credentials from the step above.
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v3
+
+      # 5. Teach Docker to log in to Artifact Registry using gcloud's credentials.
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+
+      # 6. Build the same Dockerfile CI tested, and push it to Artifact Registry.
+      - name: Build and push image
+        run: |
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+
+      # 7. Deploy the new image to Cloud Run. Each deploy creates a new "revision"
+      #    and moves 100% of traffic to it (if it starts correctly).
+      #    --service-account      run the app as the zero-permission runtime account
+      #    --set-env-vars         APP_VERSION=<sha>, shown by GET /
+      #    --allow-unauthenticated  public URL (anyone can call it), fine for this demo
+      #    --min-instances=0      scale to zero when idle → costs nothing when unused
+      #    --max-instances=2      hard cap, protects the budget
+      - name: Deploy to Cloud Run
+        run: |
+          gcloud run deploy "$SERVICE" \
+            --image="$IMAGE" \
+            --region="$REGION" \
+            --project="$PROJECT_ID" \
+            --service-account="${{ vars.GCP_RUNTIME_SA }}" \
+            --set-env-vars="APP_VERSION=${{ github.sha }}" \
+            --allow-unauthenticated \
+            --min-instances=0 \
+            --max-instances=2 \
+            --quiet
+
+      # 8. Ask Cloud Run for the service's public URL, and save it as a step output
+      #    (used by the environment link above and the smoke test below).
+      - name: Get service URL
+        id: url
+        run: |
+          URL=$(gcloud run services describe "$SERVICE" --region="$REGION" --format='value(status.url)')
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          echo "Service URL: $URL"
+
+      # 9. Smoke test the LIVE service: is it healthy, and is it running THIS commit?
+      - name: Smoke test live service
+        env:
+          URL: ${{ steps.url.outputs.url }}
+        run: |
+          curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "$URL/health"
+          echo
+          curl -fsS "$URL/" | tee /dev/stderr | grep -q "${{ github.sha }}"
+          echo
+          echo "### 🚀 Deployed \`${GITHUB_SHA::7}\` to $URL" >> "$GITHUB_STEP_SUMMARY"
