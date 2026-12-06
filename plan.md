@@ -9,7 +9,7 @@ Goal: learn a full CI/CD pipeline end to end:
 - `/` returns `APP_VERSION`, set to the git commit SHA at deploy time, so you can see which commit is live.
 - pytest tests (`tests/`) and ruff linting, all managed with uv (`uv.lock` committed).
 
-## Phase 2: CI with GitHub Actions
+## Phase 2: CI with GitHub Actions ✅
 
 - `.github/workflows/ci.yml` runs on every PR and on pushes to `main`:
   install uv → `uv sync --locked` → `ruff check` → `ruff format --check` → `pytest`.
